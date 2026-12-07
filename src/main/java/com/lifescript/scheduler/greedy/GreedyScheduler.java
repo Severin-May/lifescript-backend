@@ -9,6 +9,7 @@ import com.lifescript.scheduler.AvailableTime;
 import com.lifescript.scheduler.Placements;
 import com.lifescript.scheduler.Schedule;
 import com.lifescript.scheduler.ScheduleEntry;
+import com.lifescript.scheduler.ScheduleMessages;
 import com.lifescript.scheduler.ScheduleWarning;
 import com.lifescript.scheduler.Scheduler;
 import com.lifescript.scheduler.SchedulerSettings;
@@ -56,7 +57,7 @@ public class GreedyScheduler implements Scheduler {
             String failedDependency = dependencies.stream().filter(failed::contains).findFirst().orElse(null);
             if (failedDependency != null) {
                 unscheduled.add(new UnscheduledTask(occurrence.name(), occurrence.date(),
-                        Placements.dependencyFailedReason(failedDependency), occurrence.task().note()));
+                        ScheduleMessages.dependencyFailedReason(failedDependency), occurrence.task().note()));
                 failed.add(occurrence.name());
                 continue;
             }
@@ -74,7 +75,7 @@ public class GreedyScheduler implements Scheduler {
             }
 
             if (placement == null) {
-                unscheduled.add(new UnscheduledTask(occurrence.name(), occurrence.date(), Placements.noSlotReason(occurrence, strictRest),
+                unscheduled.add(new UnscheduledTask(occurrence.name(), occurrence.date(), ScheduleMessages.noSlotReason(occurrence, strictRest),
                         occurrence.task().note()));
                 failed.add(occurrence.name());
                 continue;
@@ -92,7 +93,7 @@ public class GreedyScheduler implements Scheduler {
             endOf.put(occurrence.name(), placement.time().endOn(placement.date()));
             if (withoutBuffer) {
                 warnings.add(new ScheduleWarning(occurrence.name(), placement.date(),
-                        Placements.closeToDeadlineWarning(plan, occurrence, endOf.get(occurrence.name()))));
+                        ScheduleMessages.closeToDeadlineWarning(plan, occurrence, endOf.get(occurrence.name()))));
             }
         }
 

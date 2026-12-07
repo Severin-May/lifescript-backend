@@ -5,6 +5,7 @@ import com.lifescript.scheduler.EntryType;
 import com.lifescript.scheduler.Placements;
 import com.lifescript.scheduler.Schedule;
 import com.lifescript.scheduler.ScheduleEntry;
+import com.lifescript.scheduler.ScheduleMessages;
 import com.lifescript.scheduler.ScheduleWarning;
 import com.lifescript.scheduler.TaskOccurrence;
 import com.lifescript.scheduler.UnscheduledTask;
@@ -47,7 +48,7 @@ final class CspSchedules {
             LocalDateTime end = time.endOn(problem.dateOf(start));
             if (occurrence.preferredEnd() != null && end.isAfter(occurrence.preferredEnd())) {
                 warnings.add(new ScheduleWarning(occurrence.name(), problem.dateOf(start),
-                        Placements.closeToDeadlineWarning(problem.plan(), occurrence, end)));
+                        ScheduleMessages.closeToDeadlineWarning(problem.plan(), occurrence, end)));
             }
         }
         return new Schedule(days, unscheduled, warnings);
@@ -58,11 +59,11 @@ final class CspSchedules {
         CspProblem.Item item = problem.items().get(index);
         for (int dependency : item.dependencies()) {
             if (!solution.isPlaced(dependency)) {
-                return Placements.dependencyFailedReason(problem.items().get(dependency).occurrence().name());
+                return ScheduleMessages.dependencyFailedReason(problem.items().get(dependency).occurrence().name());
             }
         }
         if (item.starts().length == 0) {
-            return Placements.noSlotReason(item.occurrence(), item.strictRest() * 60);
+            return ScheduleMessages.noSlotReason(item.occurrence(), item.strictRest() * 60);
         }
         return "didn't fit together with the other tasks";
     }
