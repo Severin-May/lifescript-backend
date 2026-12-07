@@ -29,10 +29,11 @@ public class PlanningConfig {
     }
 
     static Schedulers schedulersFor(SchedulerProperties properties) {
+        SchedulerSettings settings = properties.settings();
         Map<String, Scheduler> byName = new LinkedHashMap<>();
-        byName.put("greedy", new GreedyScheduler());
-        byName.put("csp", new ChocoScheduler(SchedulerSettings.DEFAULTS, properties.timeLimit()));
-        byName.put("hybrid", new HybridScheduler(SchedulerSettings.DEFAULTS, properties.timeLimit()));
+        byName.put("greedy", new GreedyScheduler(settings));
+        byName.put("csp", new ChocoScheduler(settings, properties.timeLimit()));
+        byName.put("hybrid", new HybridScheduler(settings, properties.timeLimit()));
         if (!byName.containsKey(properties.algorithm())) {
             throw new IllegalArgumentException(String.format(
                     "Unknown lifescript.scheduler.algorithm '%s' (use greedy, csp or hybrid)", properties.algorithm()));
