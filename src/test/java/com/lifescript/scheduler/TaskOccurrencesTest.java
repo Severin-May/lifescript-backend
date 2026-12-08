@@ -27,11 +27,28 @@ class TaskOccurrencesTest {
         return occurrences.stream().filter(o -> o.name().equals(name)).findFirst().orElseThrow();
     }
 
+    // As if scheduled before the period starts, so no day is in the past.
+    private static List<TaskOccurrence> occurrences(Plan plan) {
+        return TaskOccurrences.of(plan, SchedulerSettings.DEFAULTS, plan.period().start().atStartOfDay());
+    }
+
+    @Test
+    void repeatingTask_getsNoCopiesOnPastDays_butOneToday() throws IOException {
+        Plan plan = build(load("fullPlan.ls"));
+
+        // Wednesday afternoon of 2026-10-05..11: inbox_zero (weekdays) only on wed, thu, fri.
+        List<TaskOccurrence> occurrences = TaskOccurrences.of(plan, SchedulerSettings.DEFAULTS, at("2026-10-07T15:00"));
+
+        assertEquals(List.of(LocalDate.parse("2026-10-07"), LocalDate.parse("2026-10-08"), LocalDate.parse("2026-10-09")),
+                occurrences.stream().filter(o -> o.name().equals("inbox_zero")).map(TaskOccurrence::date).toList());
+        assertEquals(2, occurrences.stream().filter(o -> o.date() == null).count());
+    }
+
     @Test
     void fullPlan_oneOffTasksOnce_repeatingTaskOncePerMatchingDate() throws IOException {
         Plan plan = build(load("fullPlan.ls"));
 
-        List<TaskOccurrence> occurrences = TaskOccurrences.of(plan, SchedulerSettings.DEFAULTS);
+        List<TaskOccurrence> occurrences = occurrences(plan);
 
         // research, write_report, then inbox_zero (weekdays) on mon-fri of 2026-10-05..11
         assertEquals(List.of("research", "write_report",
@@ -48,7 +65,7 @@ class TaskOccurrencesTest {
     @Test
     void fullPlan_deadlineWithBuffer_andOwnDeadlineWinsWhenEarlier() throws IOException {
         Plan plan = build(load("fullPlan.ls"));
-        List<TaskOccurrence> occurrences = TaskOccurrences.of(plan, SchedulerSettings.DEFAULTS);
+        List<TaskOccurrence> occurrences = occurrences(plan);
 
         // write_report: deadline 2026-10-09 17:00, so preferably done by 15:00.
         TaskOccurrence writeReport = find(occurrences, "write_report");
@@ -77,7 +94,7 @@ class TaskOccurrencesTest {
         }
 
         List<TaskOccurrence> occurrences = assertTimeoutPreemptively(Duration.ofSeconds(5),
-                () -> TaskOccurrences.of(build(plan.toString()), SchedulerSettings.DEFAULTS));
+                () -> occurrences(build(plan.toString())));
 
         assertEquals(2 * layers, occurrences.size());
     }
@@ -98,7 +115,7 @@ class TaskOccurrencesTest {
         // A small stack would overflow on any machine if the deadlines were passed down recursively.
         Thread thread = new Thread(null, () -> {
             try {
-                outcome.set(TaskOccurrences.of(plan, SchedulerSettings.DEFAULTS));
+                outcome.set(occurrences(plan));
             } catch (Throwable t) {
                 outcome.set(t);
             }
@@ -148,7 +165,7 @@ class TaskOccurrencesTest {
                 effort: low
                 """);
 
-        List<TaskOccurrence> occurrences = TaskOccurrences.of(plan, SchedulerSettings.DEFAULTS);
+        List<TaskOccurrence> occurrences = occurrences(plan);
 
         // preferred: c by 15:00 -> b by 14:30 (c starts then) -> a by 12:30
         // hard:      c by 17:00 -> b by 16:30                  -> a by 14:30
@@ -167,5 +184,54 @@ class TaskOccurrencesTest {
         assertEquals("c", find(occurrences, "b").deadlineSetBy());
         assertEquals("c", find(occurrences, "c").deadlineSetBy());
         assertNull(find(occurrences, "unrelated").deadlineSetBy());
+    }
+
+    @Test
+    void limitsPassedDown_leaveRoomForEachDependencysBreakAfterIt() {
+        // As above, with a global break of 10m and a 30m task break on b: each dependency must end early
+        // enough for its own break to be over before its dependent starts.
+        Plan plan = build("""
+                plan: p
+                period: 2026-10-05 to 2026-10-11
+
+                settings:
+                break: 10m
+
+                availability:
+                monday: flexible
+
+                tasks:
+                task: a
+                duration: 1h
+                priority: low
+                effort: low
+
+                task: b
+                duration: 2h
+                priority: low
+                effort: low
+                dependencies: a
+                break: 30m
+
+                task: c
+                duration: 30m
+                priority: low
+                effort: low
+                deadline: 2026-10-09 17:00
+                dependencies: b
+                """);
+
+        List<TaskOccurrence> occurrences = occurrences(plan);
+
+        // hard:      c by 17:00 -> b by 16:30 - its 30m break = 16:00 -> a by 16:00 - 2h - its 10m break = 13:50
+        // preferred: c by 15:00 -> b by 14:00                         -> a by 11:50
+        assertEquals(at("2026-10-09T16:00"), find(occurrences, "b").hardEnd());
+        assertEquals(at("2026-10-09T13:50"), find(occurrences, "a").hardEnd());
+        assertEquals(at("2026-10-09T14:00"), find(occurrences, "b").preferredEnd());
+        assertEquals(at("2026-10-09T11:50"), find(occurrences, "a").preferredEnd());
+        // last resort, global breaks may be cut: b still keeps its task break -> 16:00; a -> 16:00 - 2h = 14:00
+        assertEquals(at("2026-10-09T17:00"), find(occurrences, "c").lastResortEnd());
+        assertEquals(at("2026-10-09T16:00"), find(occurrences, "b").lastResortEnd());
+        assertEquals(at("2026-10-09T14:00"), find(occurrences, "a").lastResortEnd());
     }
 }

@@ -34,9 +34,9 @@ class BreakSettingTest {
 
     @Test
     void break_isRead_andIsZeroWhenNotWritten() {
-        assertEquals(Duration.ofMinutes(45), build(withSettings("break: 45m")).breakTime());
-        assertEquals(Duration.ZERO, build(plan("", "a")).breakTime());
-        assertEquals(Duration.ZERO, build(withSettings("morning: 07:00-12:00")).breakTime());
+        assertEquals(Duration.ofMinutes(45), build(withSettings("break: 45m")).globalBreak());
+        assertEquals(Duration.ZERO, build(plan("", "a")).globalBreak());
+        assertEquals(Duration.ZERO, build(withSettings("morning: 07:00-12:00")).globalBreak());
     }
 
     @Test
@@ -60,7 +60,7 @@ class BreakSettingTest {
     void break_nextToNamedPeriods_keepsThemWorking() {
         var plan = build(withSettings("morning: 07:00-12:00", "break: 5m"));
 
-        assertEquals(Duration.ofMinutes(5), plan.breakTime());
+        assertEquals(Duration.ofMinutes(5), plan.globalBreak());
         assertEquals("07:00-12:00", plan.timeSettings().get("morning").toString());
     }
 
@@ -76,8 +76,8 @@ class BreakSettingTest {
 
     @Test
     void taskBreak_isRead_andIsNullWhenNotWritten() {
-        assertEquals(Duration.ofMinutes(30), build(taskWith("break: 30m")).tasks().get(0).breakTime());
-        assertEquals(null, build(plan("", "a")).tasks().get(0).breakTime());
+        assertEquals(Duration.ofMinutes(30), build(taskWith("break: 30m")).tasks().get(0).taskBreak());
+        assertEquals(null, build(plan("", "a")).tasks().get(0).taskBreak());
     }
 
     @Test

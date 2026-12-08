@@ -20,7 +20,7 @@ public record ScheduleMetrics(int[] placed, int[] total, int energyDistance, int
         plan.tasks().forEach(task -> tasks.put(task.name(), task));
         int[] placed = new int[Priority.values().length];
         int[] total = new int[Priority.values().length];
-        for (TaskOccurrence occurrence : TaskOccurrences.of(plan, SchedulerSettings.DEFAULTS)) {
+        for (TaskOccurrence occurrence : TaskOccurrences.of(plan, SchedulerSettings.DEFAULTS, plan.period().start().atStartOfDay())) {
             total[occurrence.task().priority().ordinal()]++;
         }
         int energyDistance = 0;

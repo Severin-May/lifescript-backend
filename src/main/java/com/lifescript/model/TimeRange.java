@@ -68,14 +68,6 @@ public record TimeRange(LocalTime startTime, LocalTime endTime) {
         return pieces;
     }
 
-    // Clipped to the day.
-    public TimeRange paddedBy(Duration padding) {
-        int pad = (int) padding.toSeconds();
-        int start = Math.max(0, startTime.toSecondOfDay() - pad);
-        int end = Math.min(SECONDS_PER_DAY, endSecondOfDay() + pad);
-        return ofSeconds(start, end);
-    }
-
     // An end of 86400 (24:00) becomes 00:00.
     public static TimeRange ofSeconds(int startSecond, int endSecond) {
         return new TimeRange(LocalTime.ofSecondOfDay(startSecond), LocalTime.ofSecondOfDay(endSecond % SECONDS_PER_DAY));

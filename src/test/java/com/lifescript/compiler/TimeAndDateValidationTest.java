@@ -178,10 +178,20 @@ class TimeAndDateValidationTest {
     }
 
     @Test
-    void period_startingInThePast_isReported() {
+    void period_startedInThePast_isFine() {
         // tests run with today fixed to 2024-01-01 (see TestPlans.TODAY)
-        assertEquals(List.of("Line 2: Period can't start in the past (today is 2024-01-01)"),
-                errors(planWithPeriod("2023-12-31 to 2024-01-05")));
+        assertEquals(List.of(), errors(planWithPeriod("2023-12-29 to 2024-01-04")));
+    }
+
+    @Test
+    void period_endingToday_isFine() {
+        assertEquals(List.of(), errors(planWithPeriod("2023-12-28 to 2024-01-01")));
+    }
+
+    @Test
+    void period_thatIsOver_isReported() {
+        assertEquals(List.of("Line 2: Period is already over (it ended 2023-12-31; today is 2024-01-01)"),
+                errors(planWithPeriod("2023-12-25 to 2023-12-31")));
     }
 
     @Test

@@ -1,20 +1,15 @@
 package com.lifescript.scheduler;
 
-import com.lifescript.model.Event;
 import com.lifescript.model.Plan;
-import com.lifescript.model.Routine;
+import com.lifescript.model.Task;
 import com.lifescript.model.TimeRange;
 
 import java.time.Duration;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.TreeMap;
 
-// What every scheduler places tasks with: candidate starts, rests, and the fixed entries each day starts from.
+// What every scheduler places tasks with: candidate starts and the breaks after tasks.
 public final class Placements {
 
     private Placements() {
@@ -41,40 +36,15 @@ public final class Placements {
         return now.toLocalDate().atStartOfDay().plusSeconds(rounded);
     }
 
-    public static Duration restAfter(TaskOccurrence occurrence, Plan plan) {
-        Duration own = occurrence.task().breakTime();
-        return own != null ? own : plan.breakTime();
+    // The task break, otherwise the global break.
+    public static Duration breakAfter(Task task, Plan plan) {
+        Duration taskBreak = task.taskBreak();
+        return taskBreak != null ? taskBreak : plan.globalBreak();
     }
 
-    // A task's own break must fit in free time too; the plan's break may run into unavailable time.
-    public static int strictRestSeconds(TaskOccurrence occurrence, Plan plan) {
-        return occurrence.task().breakTime() != null ? (int) restAfter(occurrence, plan).toSeconds() : 0;
-    }
-
-    // Empty without a break, or when the task ends at midnight.
-    public static Optional<TimeRange> breakAfter(TimeRange task, Duration breakTime) {
-        int start = task.endSecondOfDay();
-        int end = (int) Math.min(TimeRange.SECONDS_PER_DAY, start + breakTime.toSeconds());
-        return end > start ? Optional.of(TimeRange.ofSeconds(start, end)) : Optional.empty();
-    }
-
-    // Every date of the period, with its routines and events; modifiable, for tasks to be added.
-    public static Map<LocalDate, List<ScheduleEntry>> fixedCommitments(Plan plan) {
-        Map<LocalDate, List<ScheduleEntry>> days = new TreeMap<>();
-        for (LocalDate date : plan.period().dates()) {
-            List<ScheduleEntry> entries = new ArrayList<>();
-            for (Routine routine : plan.routines()) {
-                if (routine.occursOn(date)) {
-                    entries.add(new ScheduleEntry(EntryType.ROUTINE, routine.name(), routine.timeRange(), null));
-                }
-            }
-            for (Event event : plan.events()) {
-                if (event.occursOn(date)) {
-                    entries.add(new ScheduleEntry(EntryType.EVENT, event.name(), event.timeRange(), event.note()));
-                }
-            }
-            days.put(date, entries);
-        }
-        return days;
+    // Zero without one. A task break must fit in free time too; the global break may run into unavailable time.
+    public static Duration taskBreak(Task task) {
+        Duration taskBreak = task.taskBreak();
+        return taskBreak != null ? taskBreak : Duration.ZERO;
     }
 }

@@ -29,7 +29,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 // Schedules all tasks at once with the Choco constraint solver: each task gets a start from its allowed starts
-// or stays unplaced, placed tasks don't overlap (rest included), dependencies end first, and the placed
+// or stays unplaced, placed tasks don't overlap (breaks after them included), dependencies end first, and the placed
 // priority weight is as large as possible.
 public class ChocoScheduler implements Scheduler {
 
@@ -69,7 +69,10 @@ public class ChocoScheduler implements Scheduler {
         IntVar[] start = new IntVar[n];
         IntVar[] choice = new IntVar[n];
         IntVar[] cost = new IntVar[n];
+        IntVar[] kept = new IntVar[n];
         BoolVar[] placed = new BoolVar[n];
+        List<BoolVar> cuts = new ArrayList<>();
+        List<IntVar> cutMinutes = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             CspProblem.Item item = items.get(i);
             if (item.starts().length == 0) {
@@ -77,6 +80,7 @@ public class ChocoScheduler implements Scheduler {
                 start[i] = model.intVar(0);
                 choice[i] = model.intVar(0);
                 cost[i] = model.intVar(0);
+                kept[i] = model.intVar(0);
                 placed[i] = model.boolVar(false);
                 continue;
             }
@@ -85,18 +89,37 @@ public class ChocoScheduler implements Scheduler {
                     .sorted(Comparator.comparingInt((Integer k) -> item.costs()[k])).toArray(Integer[]::new);
             int[] starts = Arrays.stream(order).mapToInt(k -> item.starts()[k]).toArray();
             int[] costs = Arrays.stream(order).mapToInt(k -> item.costs()[k]).toArray();
+            int[] cutsBefore = Arrays.stream(order).mapToInt(k -> item.cutBefore()[k]).toArray();
+            int[] maxKept = Arrays.stream(order).mapToInt(k -> item.maxKept()[k]).toArray();
             choice[i] = model.intVar("choice_" + i, 0, starts.length - 1);
             start[i] = model.intVar("start_" + i, item.starts());
             cost[i] = model.intVar("cost_" + i, costs[0], costs[costs.length - 1]);
+            IntVar cutBefore = model.intVar("cut_before_" + i, cutsBefore);
+            IntVar keptAtMost = model.intVar("kept_at_most_" + i, maxKept);
             model.element(start[i], starts, choice[i]).post();
             model.element(cost[i], costs, choice[i]).post();
+            model.element(cutBefore, cutsBefore, choice[i]).post();
+            model.element(keptAtMost, maxKept, choice[i]).post();
             placed[i] = model.boolVar("placed_" + i);
+
+            // The break kept after it: a task break in full, a global break anywhere down to 0.
+            kept[i] = model.intVar("kept_" + i, item.taskBreak(), item.breakAfter());
+            model.arithm(kept[i], "<=", keptAtMost).post();
+            IntVar ownCut = model.intVar("own_cut_" + i, 0, item.breakAfter());
+            model.arithm(ownCut, "+", kept[i], "=", item.breakAfter()).post();
+            for (IntVar cut : List.of(ownCut, cutBefore)) {
+                // Only a placed task cuts anything.
+                cuts.add(model.and(model.arithm(cut, ">", 0).reify(), placed[i]).reify());
+                IntVar minutes = model.intVar(0, cut.getUB());
+                model.times(cut, placed[i], minutes).post();
+                cutMinutes.add(minutes);
+            }
         }
 
-        // At most one task at a time; an unplaced task has height 0, so it takes no room.
+        // At most one task at a time, each with the break it keeps; an unplaced task has height 0, so it takes no room.
         Task[] tasks = new Task[n];
         for (int i = 0; i < n; i++) {
-            tasks[i] = model.taskVar(start[i], items.get(i).duration() + items.get(i).rest());
+            tasks[i] = model.taskVar(start[i], model.intOffsetView(kept[i], items.get(i).duration()));
         }
         model.cumulative(tasks, placed, model.intVar(1)).post();
 
@@ -119,40 +142,53 @@ public class ChocoScheduler implements Scheduler {
         }
         IntVar totalCost = model.intVar("total_cost", 0, Arrays.stream(placedCost).mapToInt(IntVar::getUB).sum());
         model.sum(placedCost, "=", totalCost).post();
+        IntVar cutCount = model.intVar("cut_count", 0, cuts.size());
+        model.sum(cuts.toArray(BoolVar[]::new), "=", cutCount).post();
+        IntVar cutTotal = model.intVar("cut_minutes", 0, cutMinutes.stream().mapToInt(IntVar::getUB).sum());
+        model.sum(cutMinutes.toArray(IntVar[]::new), "=", cutTotal).post();
 
         Solver solver = model.getSolver();
-        // Task by task, most valuable first: try to place it at its cheapest start; if no start works, it stays
-        // unplaced. Deciding all "placed" first and the starts later finds out too late when things don't fit.
-        Set<IntVar> placedVars = new HashSet<>(Arrays.asList(placed));
+        // Task by task, most valuable first: try to place it at its cheapest start, keeping its whole break; if no
+        // start works, it stays unplaced. Deciding all "placed" first and the starts later finds out too late.
+        Set<IntVar> highFirst = new HashSet<>(Arrays.asList(placed));
+        highFirst.addAll(Arrays.asList(kept));
         IntVar[] decisions = IntStream.range(0, n).boxed()
                 .sorted(Comparator.comparingInt((Integer i) -> weights[i]).reversed())
-                .flatMap(i -> Stream.of(placed[i], choice[i])).toArray(IntVar[]::new);
+                .flatMap(i -> Stream.of(placed[i], choice[i], kept[i])).toArray(IntVar[]::new);
         AbstractStrategy<IntVar> search = Search.intVarSearch(new InputOrder<>(model),
-                variable -> placedVars.contains(variable) ? variable.getUB() : variable.getLB(), decisions);
+                variable -> highFirst.contains(variable) ? variable.getUB() : variable.getLB(), decisions);
         long deadline = System.nanoTime() + timeLimit.toNanos();
 
-        // Round 1: as much priority as possible. Round 2: with that fixed, the lowest cost. Two rounds instead of
-        // one weighted sum, because strict weights times costs would overflow Choco's int variables.
-        // Round 1 gets at most half the time, so round 2 always has some left for energy and the other costs.
+        // One round per goal, each keeping the ones before: most priority placed, fewest breaks cut, lowest cost
+        // (buffer, energy, earliness), fewest break minutes cut. Rounds instead of one weighted sum, because strict
+        // weights times costs would overflow Choco's int variables. Each round gets at most half the time left.
+        IntVar[] goals = {value, cutCount, totalCost, cutTotal};
         Solution best = new Solution(model);
-        boolean haveStart = initialStarts != null && loadStart(solver, model, search, placed, start, initialStarts, best);
-        long firstRoundEnd = System.nanoTime() + timeLimit.toNanos() / 2;
-        Round first = optimize(solver, model, Model.MAXIMIZE, value, search, decisions, firstRoundEnd, best, haveStart);
-        if (!first.found()) {
-            // Not even one solution in time (shouldn't happen: the search finds one quickly): place nothing.
-            return new CspSolution(IntStream.range(0, n).map(i -> CspSolution.NOT_PLACED).toArray(), false, timeLimit);
+        boolean haveBest = initialStarts != null && loadStart(solver, model, search, placed, start, initialStarts, best);
+        boolean complete = true;
+        for (int round = 0; round < goals.length; round++) {
+            boolean last = round == goals.length - 1;
+            long roundEnd = last ? deadline : System.nanoTime() + (deadline - System.nanoTime()) / 2;
+            Round result = optimize(solver, model, round == 0 ? Model.MAXIMIZE : Model.MINIMIZE, goals[round],
+                    search, decisions, roundEnd, best, haveBest);
+            if (!result.found()) {
+                // Not even one solution in time (shouldn't happen: the search finds one quickly): place nothing.
+                return new CspSolution(IntStream.range(0, n).map(i -> CspSolution.NOT_PLACED).toArray(), false, timeLimit);
+            }
+            haveBest = true;
+            complete &= result.complete();
+            if (!last) {
+                int reached = best.getIntVal(goals[round]);
+                solver.reset();
+                model.arithm(goals[round], "=", reached).post();
+            }
         }
-        int bestValue = best.getIntVal(value);
-        solver.reset();
-        model.arithm(value, "=", bestValue).post();
-        Round second = optimize(solver, model, Model.MINIMIZE, totalCost, search, decisions, deadline, best, true);
 
         int[] starts = new int[n];
         for (int i = 0; i < n; i++) {
             starts[i] = best.getIntVal(placed[i]) == 1 ? best.getIntVal(start[i]) : CspSolution.NOT_PLACED;
         }
-        return new CspSolution(starts, first.complete() && second.complete(),
-                Duration.ofNanos(timeLimit.toNanos() - (deadline - System.nanoTime())));
+        return new CspSolution(starts, complete, Duration.ofNanos(timeLimit.toNanos() - (deadline - System.nanoTime())));
     }
 
     // found: there is a solution in `best`; complete: the search finished, so it's proven best.

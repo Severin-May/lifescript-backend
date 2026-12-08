@@ -43,7 +43,7 @@ class HybridSchedulerTest {
 
     @Test
     void greedysSchedule_convertedToCspStartsAndBack_isUnchanged() throws IOException {
-        // crowded-week has greedy starts off the quarter-hour grid (e.g. 15:55 right after a task and its rest).
+        // crowded-week has greedy starts off the quarter-hour grid (e.g. 15:55 right after a task and its break).
         Plan plan = build(load("comparison/crowded-week.ls"));
         CspProblem problem = CspProblem.of(plan, startOf(plan), SchedulerSettings.DEFAULTS);
         Schedule greedy = new GreedyScheduler().schedule(plan, startOf(plan));
@@ -61,6 +61,20 @@ class HybridSchedulerTest {
         Plan plan = build(load("comparison/blocks-itself.ls"));
 
         assertEquals(List.of(), HYBRID.schedule(plan, startOf(plan)).unscheduled());
+    }
+
+    @Test
+    void chocoAlone_isNeverWorseThanGreedy_nowThatBothCutBreaks() throws IOException {
+        for (String source : List.of(load("comparison/crowded-week.ls"), GeneratedPlans.week(20, 42), GeneratedPlans.week(40, 42))) {
+            Plan plan = build(source);
+            CspProblem problem = CspProblem.of(plan, startOf(plan), SchedulerSettings.DEFAULTS);
+            ScheduleMetrics greedy = ScheduleMetrics.of(plan, new GreedyScheduler().schedule(plan, startOf(plan)));
+            ScheduleMetrics choco = ScheduleMetrics.of(plan,
+                    CspSchedules.toSchedule(problem, HYBRID.solve(problem, plan, startOf(plan))));
+
+            assertTrue(choco.comparePlacedTo(greedy) >= 0,
+                    () -> plan.name() + ": choco " + choco.placedByPriority() + " vs greedy " + greedy.placedByPriority());
+        }
     }
 
     @Test

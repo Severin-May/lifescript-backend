@@ -83,10 +83,10 @@ class PlanningServiceTest {
     }
 
     // The test clock is 2024-01-01 00:00 UTC: still 2023-12-31 19:00 in New York, already 09:00 in Tokyo.
-    private static String planFrom(String start) {
+    private static String planFor(String period) {
         return """
                 plan: p
-                period: %s to 2024-01-06
+                period: %s
 
                 availability:
                 monday: flexible
@@ -96,21 +96,21 @@ class PlanningServiceTest {
                 duration: 1h
                 priority: high
                 effort: high
-                """.formatted(start);
+                """.formatted(period);
     }
 
     @Test
     void today_isTheUsersDate_notTheServers() {
-        String plan = planFrom("2023-12-31");
+        String plan = planFor("2023-12-31 to 2023-12-31");
 
-        assertEquals(List.of("Period can't start in the past (today is 2024-01-01)"),
+        assertEquals(List.of("Period is already over (it ended 2023-12-31; today is 2024-01-01)"),
                 planning().validate(plan, null).diagnostics().stream().map(d -> d.message()).toList());
         assertEquals(List.of(), planning().validate(plan, ZoneId.of("America/New_York")).diagnostics());
     }
 
     @Test
     void now_isTheUsersTime_soNothingIsPlacedInTheirPast() {
-        String plan = planFrom("2024-01-01");
+        String plan = planFor("2024-01-01 to 2024-01-06");
         LocalDate monday = LocalDate.of(2024, 1, 1);
 
         assertEquals(LocalTime.of(6, 0), firstStart(planning().schedule(plan, null), monday));

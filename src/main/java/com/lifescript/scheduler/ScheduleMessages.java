@@ -13,16 +13,27 @@ public final class ScheduleMessages {
 
     private ScheduleMessages() {
     }
+
+    public static String bumpedReason(String byTask) {
+        return "moved out to make room for '" + byTask + "' (higher priority), and no other slot was free";
+    }
+
     public static String dependencyFailedReason(String dependency) {
         return "depends on '" + dependency + "', which couldn't be scheduled";
     }
 
     // Why no start at all was possible, e.g. "no free slot long enough after 'research' ends and ending by ...".
-    public static String noSlotReason(TaskOccurrence occurrence, int strictRest) {
+    // latestEnd: the most lenient end limit that was tried. notBefore: nothing can be placed earlier, so a deadline
+    // at or before it has already passed.
+    public static String noSlotReason(TaskOccurrence occurrence, Duration taskBreak, LocalDateTime latestEnd,
+                                      LocalDateTime notBefore) {
+        if (occurrence.deadlineSetBy() != null && !latestEnd.isAfter(notBefore)) {
+            return passedDeadlineReason(occurrence, latestEnd);
+        }
         List<String> dependencies = occurrence.task().dependencies();
         StringBuilder reason = new StringBuilder("no free slot long enough");
-        if (strictRest > 0) {
-            reason.append(" for it and its ").append(Durations.format(Duration.ofSeconds(strictRest))).append(" break");
+        if (!taskBreak.isZero()) {
+            reason.append(" for it and its ").append(Durations.format(taskBreak)).append(" break");
         }
         if (occurrence.date() != null) {
             return reason.append(" on ").append(occurrence.date()).toString();
@@ -31,18 +42,33 @@ public final class ScheduleMessages {
             reason.append(" after ").append(dependencies.stream().map(name -> "'" + name + "'").collect(Collectors.joining(", ")))
                     .append(dependencies.size() == 1 ? " ends" : " end");
         }
-        if (occurrence.hardEnd() != null) {
+        if (latestEnd != null) {
             reason.append(dependencies.isEmpty() ? "" : " and").append(" ending by ")
-                    .append(occurrence.hardEnd().toLocalDate()).append(' ').append(occurrence.hardEnd().toLocalTime());
+                    .append(latestEnd.toLocalDate()).append(' ').append(latestEnd.toLocalTime());
             if (!occurrence.name().equals(occurrence.deadlineSetBy())) {
                 reason.append(", so that '").append(occurrence.deadlineSetBy())
                         .append("' (which depends on it) can meet its deadline");
             }
         }
-        if (dependencies.isEmpty() && occurrence.hardEnd() == null) {
+        if (dependencies.isEmpty() && latestEnd == null) {
             reason.append(" in the period");
         }
         return reason.toString();
+    }
+
+    // For a global break cut short as a last resort, e.g. "only 5m break after 'standup'".
+    public static String shortBreakWarning(String name, Duration kept) {
+        return kept.isZero() ? "no break after '" + name + "'"
+                : "only " + Durations.format(kept) + " break after '" + name + "'";
+    }
+
+    private static String passedDeadlineReason(TaskOccurrence occurrence, LocalDateTime latestEnd) {
+        String end = latestEnd.toLocalDate() + " " + latestEnd.toLocalTime();
+        if (occurrence.name().equals(occurrence.deadlineSetBy())) {
+            return "its deadline (" + end + ") has already passed";
+        }
+        return "it had to end by " + end + " so that '" + occurrence.deadlineSetBy()
+                + "' (which depends on it) could meet its deadline, and that time has passed";
     }
 
     // For a task that ends inside its deadline buffer, e.g. "ends at 15:30, only 1h30m before its deadline at 17:00".

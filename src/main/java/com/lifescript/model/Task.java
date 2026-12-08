@@ -6,9 +6,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 // deadline and note: null if not given. repeatDays empty = happens once.
-// breakTime: the rest after this task, replacing the plan's break there; null = the plan's break.
+// taskBreak: kept free after this task instead of the global break; null = the global break.
 public record Task(String name, Duration duration, Priority priority, EnergyLevel effort, LocalDateTime deadline,
-                   List<DayOfWeek> repeatDays, List<String> dependencies, String note, Duration breakTime) {
+                   List<DayOfWeek> repeatDays, List<String> dependencies, String note, Duration taskBreak) {
 
     public Task {
         repeatDays = List.copyOf(repeatDays);

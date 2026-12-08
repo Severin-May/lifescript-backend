@@ -17,7 +17,7 @@ public final class AvailableTime {
     private AvailableTime() {
     }
 
-    // Routines and events also take the plan's break on both sides. Nothing before notBefore is available.
+    // Availability minus routines and events; nothing before notBefore. Breaks aren't cut out here: see DayCalendar.
     public static Map<LocalDate, List<TimeRange>> of(Plan plan, LocalDateTime notBefore) {
         List<FixedCommitment> commitments = new ArrayList<>(plan.routines());
         commitments.addAll(plan.events());
@@ -27,7 +27,7 @@ public final class AvailableTime {
             List<TimeRange> ranges = plan.availability().getOrDefault(date.getDayOfWeek(), List.of());
             for (FixedCommitment commitment : commitments) {
                 if (commitment.occursOn(date)) {
-                    ranges = minus(ranges, commitment.timeRange().paddedBy(plan.breakTime()));
+                    ranges = minus(ranges, commitment.timeRange());
                 }
             }
             if (date.isBefore(notBefore.toLocalDate())) {

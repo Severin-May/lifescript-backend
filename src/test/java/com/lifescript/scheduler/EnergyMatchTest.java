@@ -86,16 +86,16 @@ class EnergyMatchTest {
     @Test
     void fit_distanceOfMajorityLevel_andTimeAtExactlyTheEffortLevel() {
         // monday 11:00-13:30: high 1h, moderate 1h30m (majority moderate)
-        assertEquals(new EnergyFit(0, 90 * 60), EnergyMatch.fit(plan, MONDAY, range("11:00", "13:30"), MODERATE));
-        assertEquals(new EnergyFit(1, 60 * 60), EnergyMatch.fit(plan, MONDAY, range("11:00", "13:30"), HIGH));
-        assertEquals(new EnergyFit(1, 0), EnergyMatch.fit(plan, MONDAY, range("11:00", "13:30"), LOW));
+        assertEquals(new EnergyFitScore(0, 90 * 60), EnergyMatch.fit(plan, MONDAY, range("11:00", "13:30"), MODERATE));
+        assertEquals(new EnergyFitScore(1, 60 * 60), EnergyMatch.fit(plan, MONDAY, range("11:00", "13:30"), HIGH));
+        assertEquals(new EnergyFitScore(1, 0), EnergyMatch.fit(plan, MONDAY, range("11:00", "13:30"), LOW));
     }
 
     @Test
     void fit_isBetterThan_smallerDistanceFirst_thenMoreMatchingTime() {
-        EnergyFit perfectMostly = new EnergyFit(0, 45 * 60);
-        EnergyFit perfectFully = new EnergyFit(0, 60 * 60);
-        EnergyFit offByOne = new EnergyFit(1, 60 * 60);
+        EnergyFitScore perfectMostly = new EnergyFitScore(0, 45 * 60);
+        EnergyFitScore perfectFully = new EnergyFitScore(0, 60 * 60);
+        EnergyFitScore offByOne = new EnergyFitScore(1, 60 * 60);
 
         assertTrue(perfectFully.isBetterThan(perfectMostly));
         assertTrue(perfectMostly.isBetterThan(offByOne));

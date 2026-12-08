@@ -29,12 +29,13 @@ class AvailableTimeTest {
     }
 
     @Test
-    void fullPlan_availabilityMinusRoutinesAndEvents_withoutBreaks() throws IOException {
+    void fullPlan_availabilityMinusRoutinesAndEvents_breaksNotCutOut() throws IOException {
         // fullPlan.ls: 2026-10-05 (Mon) to 2026-10-11 (Sun); morning 08:00-12:00, afternoon 13:00-17:00,
         // evening 18:00-22:00. Routines: morning_routine 07:00-07:35 daily (outside all availability),
         // evening_walk 19:00-19:45 weekdays, team_sync 10:00-10:30 mon+wed.
         // Events: dentist wed 14:00-15:00 (outside availability), team_offsite fri 13:00-17:00.
-        Plan plan = build(load("fullPlan.ls").replaceAll(" *break: 10m.*\\R", ""));
+        // Its 10m global break isn't cut out here; DayCalendar keeps it after each routine and event.
+        Plan plan = build(load("fullPlan.ls"));
 
         Map<LocalDate, List<TimeRange>> available = AvailableTime.of(plan, PERIOD_START);
 
@@ -55,29 +56,14 @@ class AvailableTimeTest {
     }
 
     @Test
-    void fullPlan_withItsTenMinuteBreak_routinesAndEventsTakeTenMinutesOnEachSide() throws IOException {
-        Plan plan = build(load("fullPlan.ls"));
-
-        Map<LocalDate, List<TimeRange>> available = AvailableTime.of(plan, PERIOD_START);
-
-        // mon: team_sync 10:00-10:30 takes 09:50-10:40, evening_walk 19:00-19:45 takes 18:50-19:55
-        assertEquals(List.of(range("08:00", "09:50"), range("10:40", "18:50"), range("19:55", "22:00")),
-                available.get(date("2026-10-05")));
-        // fri: team_offsite 13:00-17:00 takes 12:50-17:10
-        assertEquals(List.of(range("09:00", "12:50")), available.get(date("2026-10-09")));
-        // tue: evening_walk 18:50-19:55 with its break is still outside 14:00-18:00
-        assertEquals(List.of(range("09:00", "12:00"), range("14:00", "18:00")), available.get(date("2026-10-06")));
-    }
-
-    @Test
     void timeBeforeNotBefore_isCutOnThatDayOnly() throws IOException {
         Plan plan = build(load("fullPlan.ls"));
 
         Map<LocalDate, List<TimeRange>> available =
                 AvailableTime.of(plan, LocalDateTime.parse("2026-10-05T15:00"));
 
-        // mon from 15:00: of 10:40-18:50 only 15:00-18:50 is left; tue is untouched
-        assertEquals(List.of(range("15:00", "18:50"), range("19:55", "22:00")), available.get(date("2026-10-05")));
+        // mon from 15:00: of 10:30-19:00 only 15:00-19:00 is left; tue is untouched
+        assertEquals(List.of(range("15:00", "19:00"), range("19:45", "22:00")), available.get(date("2026-10-05")));
         assertEquals(List.of(range("09:00", "12:00"), range("14:00", "18:00")), available.get(date("2026-10-06")));
     }
 

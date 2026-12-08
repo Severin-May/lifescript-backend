@@ -16,7 +16,7 @@ public class LifeScriptCompiler {
 
     private static final Logger log = LoggerFactory.getLogger(LifeScriptCompiler.class);
 
-    // today: the user's date, which the period must not start before.
+    // today: the user's date, which the period must not end before.
     public CompileResult compile(String content, LocalDate today) {
         if (isBlank(content)) {
             return CompileResult.failed(List.of(emptyPlan()));

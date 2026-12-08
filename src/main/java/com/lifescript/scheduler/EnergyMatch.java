@@ -19,9 +19,9 @@ public final class EnergyMatch {
     private EnergyMatch() {
     }
 
-    public static EnergyFit fit(Plan plan, DayOfWeek day, TimeRange time, EnergyLevel effort) {
+    public static EnergyFitScore fit(Plan plan, DayOfWeek day, TimeRange time, EnergyLevel effort) {
         Map<EnergyLevel, Integer> seconds = secondsPerLevel(plan, day, time);
-        return new EnergyFit(distance(effort, majorityLevel(seconds, effort)), seconds.getOrDefault(effort, 0));
+        return new EnergyFitScore(distance(effort, majorityLevel(seconds, effort)), seconds.getOrDefault(effort, 0));
     }
 
     // The level covering most of the time. On a tie, the worse match for this task wins (then the

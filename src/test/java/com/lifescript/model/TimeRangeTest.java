@@ -146,16 +146,6 @@ class TimeRangeTest {
     }
 
     @Test
-    void paddedBy_widensBothSides_withinTheDay() {
-        assertEquals(range("09:50", "11:10"), range("10:00", "11:00").paddedBy(Duration.ofMinutes(10)));
-        // clipped at the start and end of the day; an end of 00:00 stays end of day
-        assertEquals(range("00:00", "00:40"), range("00:05", "00:30").paddedBy(Duration.ofMinutes(10)));
-        assertEquals(range("23:20", "00:00"), range("23:30", "23:55").paddedBy(Duration.ofMinutes(10)));
-        assertEquals(range("21:50", "00:00"), range("22:00", "00:00").paddedBy(Duration.ofMinutes(10)));
-        assertEquals(range("10:00", "11:00"), range("10:00", "11:00").paddedBy(Duration.ZERO));
-    }
-
-    @Test
     void midnightToMidnight_isNotOrdered() {
         assertFalse(range("00:00", "00:00").isOrdered());
     }

@@ -42,7 +42,7 @@ public class PlanModelBuilder {
         Map<String, TimeRange> timeSettings = resolveTimeSettings(ctx);
 
         Map<String, SourceLocation> timeSettingLocations = Map.of();
-        Duration breakTime = Duration.ZERO;
+        Duration globalBreak = Duration.ZERO;
         Map<DayOfWeek, List<TimeRange>> availability = Map.of();
         Map<DayOfWeek, SourceLocation> availabilityLocations = Map.of();
         List<EnergyEntry> defaultEnergyProfile = List.of();
@@ -57,7 +57,7 @@ public class PlanModelBuilder {
                 case TASKS -> tasks = buildTasks(section.tasks());
                 case SETTINGS -> {
                     timeSettingLocations = buildTimeSettingLocations(section.settings());
-                    breakTime = buildBreakTime(section.settings());
+                    globalBreak = buildGlobalBreak(section.settings());
                 }
                 case AVAILABILITY -> {
                     availability = buildAvailability(section.availability(), timeSettings);
@@ -72,7 +72,7 @@ public class PlanModelBuilder {
             }
         }
 
-        return new Plan(ctx.IDENTIFIER().getText(), period, timeSettings, timeSettingLocations, breakTime, availability,
+        return new Plan(ctx.IDENTIFIER().getText(), period, timeSettings, timeSettingLocations, globalBreak, availability,
                 availabilityLocations, defaultEnergyProfile, energyProfileOverrides, tasks, routines, events);
     }
 
@@ -225,7 +225,7 @@ public class PlanModelBuilder {
         List<DayOfWeek> repeatDays = List.of();
         List<String> dependencies = List.of();
         String note = null;
-        Duration breakTime = null;
+        Duration taskBreak = null;
 
         for (LifeScriptParser.TaskPropertyContext prop : ctx.taskProperty()) {
             if (prop.taskDuration() != null) {
@@ -245,11 +245,11 @@ public class PlanModelBuilder {
             } else if (prop.taskNote() != null) {
                 note = Literals.parseString(prop.taskNote().STRING().getText());
             } else if (prop.taskBreak() != null) {
-                breakTime = Literals.parseDuration(prop.taskBreak().DURATION_VAL().getText());
+                taskBreak = Literals.parseDuration(prop.taskBreak().DURATION_VAL().getText());
             }
         }
 
-        return new Task(ctx.IDENTIFIER().getText(), duration, priority, effort, deadline, repeatDays, dependencies, note, breakTime);
+        return new Task(ctx.IDENTIFIER().getText(), duration, priority, effort, deadline, repeatDays, dependencies, note, taskBreak);
     }
 
     private List<DayOfWeek> buildRepeatDays(LifeScriptParser.RepeatPatternContext ctx) {
@@ -304,7 +304,7 @@ public class PlanModelBuilder {
     }
 
     // No break unless one is written.
-    private Duration buildBreakTime(LifeScriptParser.SettingsContext ctx) {
+    private Duration buildGlobalBreak(LifeScriptParser.SettingsContext ctx) {
         return ctx.settingsEntry().stream().filter(entry -> entry.BREAK() != null).findFirst()
                 .map(entry -> Literals.parseDuration(entry.DURATION_VAL().getText())).orElse(Duration.ZERO);
     }

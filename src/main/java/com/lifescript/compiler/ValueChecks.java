@@ -110,7 +110,7 @@ final class ValueChecks {
         }
     }
 
-    // today: the user's date, which the period must not start before.
+    // today: the user's date, which the period must not end before. It may have started already.
     PlanPeriod checkPeriod(LifeScriptParser.PeriodContext ctx, LocalDate today) {
         LocalDate start = checkDate(ctx.DATE_VAL(0).getText(), ctx, "Date");
         if (start == null) {
@@ -125,8 +125,8 @@ final class ValueChecks {
             diagnostics.error(ctx, String.format("Start date '%s' can't be after end date '%s'", start, end));
             return null;
         }
-        if (start.isBefore(today)) {
-            diagnostics.error(ctx, String.format("Period can't start in the past (today is %s)", today));
+        if (end.isBefore(today)) {
+            diagnostics.error(ctx, String.format("Period is already over (it ended %s; today is %s)", end, today));
             return null;
         }
         long days = ChronoUnit.DAYS.between(start, end) + 1;
